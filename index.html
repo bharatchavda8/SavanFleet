@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Savan Fleet Log — Repair Entry, Photo OCR &amp; Google Sheets Sync</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-btn.active { background-color: #1b365d; color: #ffffff; }
+    .tab-btn:not(.active) { color: #334155; }
+    .tab-btn:not(.active):hover { background-color: #e2e8f0; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-[#1b365d] text-white flex items-center justify-center font-bold text-sm">SF</div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Savan Fleet Log</h1>
+          <p class="text-xs text-slate-500">SavanFleetLog.in · 16 Machines · Photo OCR · Google Sheets Sync</p>
+        </div>
+      </div>
+
+      <nav id="mainNav" class="flex items-center gap-1 bg-slate-100 p-1 rounded-lg overflow-x-auto">
+        <button type="button" data-tab="entry" class="tab-btn active px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Log Repair + OCR</button>
+        <button type="button" data-tab="dashboard" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Fleet Dashboard</button>
+        <button type="button" data-tab="machines" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Machine Pages</button>
+        <button type="button" data-tab="sync" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Sheets &amp; Excel Sync</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 hidden max-w-sm bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-center gap-2"></div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl border border-slate-200">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">Confirm Action</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 mt-1.5"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" id="confirmCancelBtn" class="px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Cancel</button>
+        <button type="button" id="confirmOkBtn" class="px-3.5 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- ==================== TAB 1: LOG REPAIR + OCR ==================== -->
+    <section id="tab-entry" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left: Photo / Bill OCR Scanner -->
+        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">1. Bill / Job Card Photo OCR</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Snap or upload a repair bill to auto-fill fields</p>
+            </div>
+            <span id="ocrStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Ready</span>
+          </div>
+
+          <label for="billPhotoInput" class="block border-2 border-dashed border-slate-300 hover:border-[#1b365d] rounded-xl p-4 text-center cursor-pointer transition bg-slate-50">
+            <input id="billPhotoInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            <div class="text-sm font-medium text-slate-700">Click to Upload or Take Photo of Bill</div>
+            <div class="text-xs text-slate-500 mt-1">Supports JPG, PNG, WEBP (workshop bills, spare parts invoices)</div>
+          </label>
+
+          <div id="ocrPreviewWrap" class="hidden space-y-3">
+            <div class="rounded-lg border border-slate-200 overflow-hidden bg-slate-100 max-h-64 flex items-center justify-center">
+              <img id="billPreviewImg" alt="Uploaded bill preview" class="max-w-full max-h-64 h-auto object-contain" />
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button type="button" id="runOcrBtn" class="flex-1 bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-medium py-2 px-3 rounded-lg transition">Scan &amp; Auto-Fill Form</button>
+              <button type="button" id="clearPhotoBtn" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">Clear</button>
+            </div>
+
+            <div id="ocrProgressWrap" class="hidden space-y-1">
+              <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                <div id="ocrProgressBar" class="bg-[#1b365d] h-2 transition-all duration-200" style="width: 0%"></div>
+              </div>
+              <p id="ocrProgressText" class="text-xs text-slate-500">Initializing OCR...</p>
+            </div>
+
+            <div>
+              <label for="ocrRawText" class="block text-xs font-medium text-slate-600 mb-1">Extracted Bill Text (editable)</label>
+              <textarea id="ocrRawText" rows="4" class="w-full text-xs font-mono rounded-lg border border-slate-300 p-2 bg-slate-50 text-slate-700" placeholder="Scanned text will appear here..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Operator Repair Entry Form -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">2. Operator Repair Entry</h2>
+              <p class="text-xs text-slate-500 mt-0.5">All entries sync immediately to Fleet Dashboard &amp; Machine Pages</p>
+            </div>
+            <span id="editingBadge" class="hidden text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Editing Entry</span>
+          </div>
+
+          <form id="repairForm" class="space-y-4">
+            <input type="hidden" id="editEntryId" value="" />
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="fDate" class="block text-xs font-medium text-slate-700 mb-1">Date *</label>
+                <input id="fDate" type="date" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fWorkOrder" class="block text-xs font-medium text-slate-700 mb-1">Work Order / Bill #</label>
+                <input id="fWorkOrder" type="text" placeholder="e.g. WO-104" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fMachineId" class="block text-xs font-medium text-slate-700 mb-1">Machine *</label>
+                <select id="fMachineId" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1b365d]"></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label for="fComponent" class="block text-xs font-medium text-slate-700 mb-1">System / Component</label>
+                <select id="fComponent" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1b365d]"></select>
+              </div>
+              <div>
+                <label for="fRepairType" class="block text-xs font-medium text-slate-700 mb-1">Repair Type</label>
+                <select id="fRepairType" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1b365d]"></select>
+              </div>
+              <div>
+                <label for="fStatus" class="block text-xs font-medium text-slate-700 mb-1">Status</label>
+                <select id="fStatus" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1b365d]"></select>
+              </div>
+            </div>
+
+            <div>
+              <label for="fDescription" class="block text-xs font-medium text-slate-700 mb-1">Work Description *</label>
+              <input id="fDescription" type="text" required placeholder="e.g. Hydraulic hose replacement, oil &amp; filter service" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div>
+                <label for="fParts" class="block text-xs font-medium text-slate-700 mb-1">Parts (₹)</label>
+                <input id="fParts" type="number" min="0" step="1" value="0" class="cost-input w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fLabor" class="block text-xs font-medium text-slate-700 mb-1">Labor (₹)</label>
+                <input id="fLabor" type="number" min="0" step="1" value="0" class="cost-input w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fExternal" class="block text-xs font-medium text-slate-700 mb-1">External (₹)</label>
+                <input id="fExternal" type="number" min="0" step="1" value="0" class="cost-input w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fGst" class="block text-xs font-medium text-slate-700 mb-1">GST / Tax (₹)</label>
+                <input id="fGst" type="number" min="0" step="1" value="0" class="cost-input w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div class="col-span-2 sm:col-span-1">
+                <label class="block text-xs font-medium text-slate-500 mb-1">Total (₹)</label>
+                <div id="fTotalPreview" class="w-full rounded-lg bg-slate-100 border border-slate-200 px-3 py-2 text-sm font-bold text-[#1b365d] text-right">₹0</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="fDowntime" class="block text-xs font-medium text-slate-700 mb-1">Downtime (Hours)</label>
+                <input id="fDowntime" type="number" min="0" step="0.5" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fVendor" class="block text-xs font-medium text-slate-700 mb-1">Vendor / Mechanic Name</label>
+                <input id="fVendor" type="text" placeholder="e.g. Site Workshop / Patel Hydraulics" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-2">
+              <button type="submit" id="saveEntryBtn" class="bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition">Save Repair Entry</button>
+              <button type="button" id="resetFormBtn" class="px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Clear Form</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Recent Entries Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-slate-900">Logged Repair Entries (<span id="entryCountBadge">0</span>)</h3>
+          <input id="searchEntriesInput" type="search" placeholder="Search machine, bill #, or description..." class="w-full sm:w-64 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#1b365d] text-white">
+              <tr>
+                <th class="px-3 py-2.5 font-semibold">Date</th>
+                <th class="px-3 py-2.5 font-semibold">WO / Bill #</th>
+                <th class="px-3 py-2.5 font-semibold">Machine</th>
+                <th class="px-3 py-2.5 font-semibold">Component</th>
+                <th class="px-3 py-2.5 font-semibold">Type</th>
+                <th class="px-3 py-2.5 font-semibold">Description</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Total (₹)</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Hrs</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Status</th>
+                <th class="px-3 py-2.5 font-semibold text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="recentEntriesBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: FLEET DASHBOARD ==================== -->
+    <section id="tab-dashboard" class="hidden space-y-6">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Total Fleet Spend</div>
+          <div id="kpiTotalSpend" class="text-2xl font-bold text-[#1b365d] mt-1">₹0</div>
+          <div class="text-xs text-slate-400 mt-1">Parts + Labor + External + GST</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Total Repair Entries</div>
+          <div id="kpiTotalCount" class="text-2xl font-bold text-[#1b365d] mt-1">0</div>
+          <div class="text-xs text-slate-400 mt-1">Across all 16 machines</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Total Downtime</div>
+          <div id="kpiTotalDowntime" class="text-2xl font-bold text-[#1b365d] mt-1">0.0 hrs</div>
+          <div class="text-xs text-slate-400 mt-1">Cumulative out-of-service hours</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-semibold text-slate-500 uppercase">Breakdown Share</div>
+          <div id="kpiBreakdownShare" class="text-2xl font-bold text-[#1b365d] mt-1">0.0%</div>
+          <div class="text-xs text-slate-400 mt-1">Corrective vs. total spend</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-sm font-bold text-slate-900 mb-3">Total Repair Spend by Machine (₹)</h3>
+        <div class="relative h-72">
+          <canvas id="fleetChart"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200">
+          <h3 class="text-sm font-bold text-slate-900">Machine-by-Machine Financial Breakdown</h3>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-[#1b365d] text-white">
+              <tr>
+                <th class="px-3 py-2.5 font-semibold">Machine ID</th>
+                <th class="px-3 py-2.5 font-semibold">Machine Name</th>
+                <th class="px-3 py-2.5 font-semibold">Category</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Count</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Parts (₹)</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Labor (₹)</th>
+                <th class="px-3 py-2.5 font-semibold text-right">External (₹)</th>
+                <th class="px-3 py-2.5 font-semibold text-right">GST (₹)</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Total (₹)</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Downtime</th>
+                <th class="px-3 py-2.5 font-semibold text-right">% Share</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: INDIVIDUAL MACHINE PAGES ==================== -->
+    <section id="tab-machines" class="hidden space-y-6">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Individual Machine Financial Record</h2>
+          <p class="text-xs text-slate-500">Select any machine to inspect its repair costs and work history</p>
+        </div>
+        <select id="machinePageSelect" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#1b365d]"></select>
+      </div>
+
+      <div id="machineDetailCard" class="space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Machine Total Spend</div>
+            <div id="mKpiSpend" class="text-2xl font-bold text-[#1b365d] mt-1">₹0</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Repair Count</div>
+            <div id="mKpiCount" class="text-2xl font-bold text-[#1b365d] mt-1">0</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Total Downtime</div>
+            <div id="mKpiDowntime" class="text-2xl font-bold text-[#1b365d] mt-1">0.0 hrs</div>
+          </div>
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div class="text-xs font-semibold text-slate-500 uppercase">Avg Cost / Repair</div>
+            <div id="mKpiAvg" class="text-2xl font-bold text-[#1b365d] mt-1">₹0</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200">
+            <h3 class="text-sm font-bold text-slate-900">Repair History for <span id="mHistoryTitle"></span></h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#1b365d] text-white">
+                <tr>
+                  <th class="px-3 py-2.5 font-semibold">Date</th>
+                  <th class="px-3 py-2.5 font-semibold">WO / Bill #</th>
+                  <th class="px-3 py-2.5 font-semibold">Component</th>
+                  <th class="px-3 py-2.5 font-semibold">Repair Type</th>
+                  <th class="px-3 py-2.5 font-semibold">Description</th>
+                  <th class="px-3 py-2.5 font-semibold text-right">Parts (₹)</th>
+                  <th class="px-3 py-2.5 font-semibold text-right">Labor (₹)</th>
+                  <th class="px-3 py-2.5 font-semibold text-right">External (₹)</th>
+                  <th class="px-3 py-2.5 font-semibold text-right">GST (₹)</th>
+                  <th class="px-3 py-2.5 font-semibold text-right">Total (₹)</th>
+                  <th class="px-3 py-2.5 font-semibold text-right">Hrs</th>
+                </tr>
+              </thead>
+              <tbody id="machineHistoryBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: GOOGLE SHEETS & EXCEL SYNC ==================== -->
+    <section id="tab-sync" class="hidden space-y-6">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Live Google Sheets Sync (Two-Way)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Connect your Google Apps Script Web App URL to sync entries automatically with your Google Sheet</p>
+          </div>
+          <span id="gsStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Not Connected</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-8">
+            <label for="gsWebAppUrl" class="block text-xs font-medium text-slate-700 mb-1">Google Apps Script Web App URL</label>
+            <input id="gsWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+          </div>
+          <div class="md:col-span-4 flex gap-2">
+            <button type="button" id="gsSaveUrlBtn" class="flex-1 bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-semibold px-3 py-2 rounded-lg transition">Save &amp; Test</button>
+            <button type="button" id="gsPullBtn" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Pull Sheet</button>
+            <button type="button" id="gsPushBtn" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Push All</button>
+          </div>
+        </div>
+
+        <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+          <input id="gsAutoSyncChk" type="checkbox" checked class="rounded border-slate-300 text-[#1b365d]" />
+          <span>Auto-sync to Google Sheet whenever I save, edit, or delete a repair entry</span>
+        </label>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Import from Excel (.xlsx / .csv)</h2>
+          <p class="text-xs text-slate-600">Upload your existing <code class="bg-slate-100 px-1 py-0.5 rounded">mining_machinery_financial_breakdown.xlsx</code> (or a CSV export) to load all existing repair entries into this app.</p>
+          <label for="excelImportInput" class="block border-2 border-dashed border-slate-300 hover:border-[#1b365d] rounded-xl p-5 text-center cursor-pointer bg-slate-50 transition">
+            <input id="excelImportInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            <div class="text-sm font-medium text-slate-700">Choose .xlsx or .csv File to Import</div>
+            <div class="text-xs text-slate-500 mt-1">Reads the Operator_Repair_Input sheet automatically</div>
+          </label>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Export Updated Excel Workbook</h2>
+          <p class="text-xs text-slate-600">Download a complete <code class="bg-slate-100 px-1 py-0.5 rounded">.xlsx</code> workbook with <code class="bg-slate-100 px-1 py-0.5 rounded">Operator_Repair_Input</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">Fleet_Financial_Summary</code>, and all 16 individual machine tabs.</p>
+          <div class="flex flex-wrap gap-3 pt-1">
+            <button type="button" id="exportXlsxBtn" class="bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition">Download Full Excel (.xlsx)</button>
+            <button type="button" id="exportCsvBtn" class="border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium px-4 py-2.5 rounded-lg transition">Download CSV</button>
+          </div>
+          <div class="pt-4 border-t border-slate-200">
+            <button type="button" id="clearAllDataBtn" class="text-xs font-medium text-red-600 hover:text-red-700 underline">Clear All Logged Entries</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const FLEET = [
+      { id: "DMP-4748", name: "Dumper 4748", category: "Dumper", unit: "4748" },
+      { id: "DMP-4849", name: "Dumper 4849", category: "Dumper", unit: "4849" },
+      { id: "DMP-4950", name: "Dumper 4950", category: "Dumper", unit: "4950" },
+      { id: "DMP-6868", name: "Dumper 6868", category: "Dumper", unit: "6868" },
+      { id: "DMP-6869", name: "Dumper 6869", category: "Dumper", unit: "6869" },
+      { id: "DMP-5152", name: "Dumper 5152", category: "Dumper", unit: "5152" },
+      { id: "DMP-0097", name: "Dumper 0097", category: "Dumper", unit: "0097" },
+      { id: "DMP-0098", name: "Dumper 0098", category: "Dumper", unit: "0098" },
+      { id: "EXC-V380", name: "Volvo Excavator 380", category: "Excavator", unit: "380" },
+      { id: "EXC-H220", name: "Hyundai Excavator 220", category: "Excavator", unit: "220" },
+      { id: "EXC-K130", name: "Komatsu 130", category: "Excavator", unit: "130" },
+      { id: "SCR-TEREX", name: "Terex Screener", category: "Screener", unit: "terex" },
+      { id: "JCB-6869", name: "JCB 6869", category: "JCB / Backhoe", unit: "6869" },
+      { id: "JCB-7727", name: "JCB 7727", category: "JCB / Backhoe", unit: "7727" },
+      { id: "JCB-8585", name: "JCB 8585", category: "JCB / Backhoe", unit: "8585" },
+      { id: "JCB-5262", name: "JCB 5262", category: "JCB / Backhoe", unit: "5262" }
+    ];
+
+    const COMPONENTS = [
+      "Engine", "Hydraulics", "Undercarriage / Tracks", "Transmission",
+      "Electrical", "Tires", "Bucket / Wear Parts", "Screener Mesh / Deck", "Other"
+    ];
+    const REPAIR_TYPES = ["Preventive Maintenance", "Breakdown / Corrective", "Major Overhaul"];
+    const STATUSES = ["Completed", "In Progress", "Pending"];
+    const STORAGE_KEY = "mining_fleet_repairs_v1";
+    const GS_URL_KEY = "savan_fleet_gs_url_v1";
+    const GS_AUTO_KEY = "savan_fleet_gs_auto_v1";
+
+    let entries = [];
+    let fleetChart = null;
+    let confirmCallback = null;
+    let currentImageDataUrl = null;
+
+    function formatINR(num) {
+      const n = Number(num) || 0;
+      return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById("toastBox");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+      setTimeout(() => box.classList.add("hidden"), 3200);
+    }
+
+    function openConfirm(title, msg, onOk) {
+      document.getElementById("confirmTitle").textContent = title;
+      document.getElementById("confirmMessage").textContent = msg;
+      confirmCallback = onOk;
+      document.getElementById("confirmModal").classList.remove("hidden");
+    }
+
+    function closeConfirm() {
+      document.getElementById("confirmModal").classList.add("hidden");
+      confirmCallback = null;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      } catch (e) {
+        // Storage unavailable in restricted mode
+      }
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            entries = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        // Fallback to initial state
+      }
+      entries = [{
+        id: "EX-1",
+        date: new Date().toISOString().slice(0, 10),
+        workOrder: "WO-EX-001",
+        machineId: "DMP-4748",
+        component: "Hydraulics",
+        repairType: "Preventive Maintenance",
+        description: "[Example] Hydraulic hose replacement",
+        parts: 12500,
+        labor: 2000,
+        external: 0,
+        gst: 2250,
+        downtime: 3.5,
+        vendor: "Site Workshop",
+        status: "Completed"
+      }];
+      saveState();
+    }
+
+    function entryTotal(e) {
+      return (Number(e.parts) || 0) + (Number(e.labor) || 0) + (Number(e.external) || 0) + (Number(e.gst) || 0);
+    }
+
+    function getMachine(id) {
+      return FLEET.find(m => m.id === id) || { id, name: id, category: "Other" };
+    }
+
+    function populateDropdowns() {
+      const mSel = document.getElementById("fMachineId");
+      const mPageSel = document.getElementById("machinePageSelect");
+      FLEET.forEach(m => {
+        const opt1 = document.createElement("option");
+        opt1.value = m.id;
+        opt1.textContent = `${m.id} — ${m.name}`;
+        mSel.appendChild(opt1);
+
+        const opt2 = document.createElement("option");
+        opt2.value = m.id;
+        opt2.textContent = `${m.id} — ${m.name}`;
+        mPageSel.appendChild(opt2);
+      });
+
+      const fillSelect = (id, list) => {
+        const el = document.getElementById(id);
+        list.forEach(v => {
+          const opt = document.createElement("option");
+          opt.value = v;
+          opt.textContent = v;
+          el.appendChild(opt);
+        });
+      };
+      fillSelect("fComponent", COMPONENTS);
+      fillSelect("fRepairType", REPAIR_TYPES);
+      fillSelect("fStatus", STATUSES);
+      document.getElementById("fDate").value = new Date().toISOString().slice(0, 10);
+    }
+
+    function updateFormTotal() {
+      const p = Number(document.getElementById("fParts").value) || 0;
+      const l = Number(document.getElementById("fLabor").value) || 0;
+      const x = Number(document.getElementById("fExternal").value) || 0;
+      const g = Number(document.getElementById("fGst").value) || 0;
+      document.getElementById("fTotalPreview").textContent = formatINR(p + l + x + g);
+    }
+
+    function resetForm() {
+      document.getElementById("repairForm").reset();
+      document.getElementById("editEntryId").value = "";
+      document.getElementById("fDate").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("editingBadge").classList.add("hidden");
+      document.getElementById("saveEntryBtn").textContent = "Save Repair Entry";
+      updateFormTotal();
+    }
+
+    function renderRecentEntries() {
+      const q = (document.getElementById("searchEntriesInput").value || "").trim().toLowerCase();
+      const filtered = entries.filter(e => {
+        if (!q) return true;
+        const m = getMachine(e.machineId);
+        return (
+          e.machineId.toLowerCase().includes(q) ||
+          m.name.toLowerCase().includes(q) ||
+          (e.workOrder || "").toLowerCase().includes(q) ||
+          (e.description || "").toLowerCase().includes(q) ||
+          (e.component || "").toLowerCase().includes(q)
+        );
+      });
+
+      document.getElementById("entryCountBadge").textContent = String(entries.length);
+      const tbody = document.getElementById("recentEntriesBody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-slate-400">No matching repair entries found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.slice().reverse().map(e => {
+        const m = getMachine(e.machineId);
+        const tot = entryTotal(e);
+        const badgeCls = e.status === "Completed" ? "bg-emerald-100 text-emerald-800" : (e.status === "In Progress" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800");
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2.5 whitespace-nowrap">${e.date || ""}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap font-medium">${e.workOrder || "-"}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap"><span class="font-semibold text-[#1b365d]">${e.machineId}</span> <span class="text-slate-500">${m.name}</span></td>
+            <td class="px-3 py-2.5 whitespace-nowrap">${e.component}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap">${e.repairType}</td>
+            <td class="px-3 py-2.5 max-w-xs truncate" title="${(e.description || "").replace(/"/g, "&quot;")}">${e.description || ""}</td>
+            <td class="px-3 py-2.5 text-right font-semibold">${formatINR(tot)}</td>
+            <td class="px-3 py-2.5 text-right">${(Number(e.downtime) || 0).toFixed(1)}</td>
+            <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${badgeCls}">${e.status}</span></td>
+            <td class="px-3 py-2.5 text-center whitespace-nowrap space-x-2">
+              <button type="button" data-action="edit" data-id="${e.id}" class="text-[#1b365d] hover:underline font-medium">Edit</button>
+              <button type="button" data-action="delete" data-id="${e.id}" class="text-red-600 hover:underline font-medium">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderDashboard() {
+      let totalSpend = 0;
+      let totalDowntime = 0;
+      let breakdownSpend = 0;
+
+      const byMachine = FLEET.map(m => {
+        const list = entries.filter(e => e.machineId === m.id);
+        const parts = list.reduce((s, e) => s + (Number(e.parts) || 0), 0);
+        const labor = list.reduce((s, e) => s + (Number(e.labor) || 0), 0);
+        const external = list.reduce((s, e) => s + (Number(e.external) || 0), 0);
+        const gst = list.reduce((s, e) => s + (Number(e.gst) || 0), 0);
+        const total = parts + labor + external + gst;
+        const downtime = list.reduce((s, e) => s + (Number(e.downtime) || 0), 0);
+        const bd = list.filter(e => e.repairType === "Breakdown / Corrective").reduce((s, e) => s + entryTotal(e), 0);
+
+        totalSpend += total;
+        totalDowntime += downtime;
+        breakdownSpend += bd;
+        return { ...m, count: list.length, parts, labor, external, gst, total, downtime };
+      });
+
+      document.getElementById("kpiTotalSpend").textContent = formatINR(totalSpend);
+      document.getElementById("kpiTotalCount").textContent = String(entries.length);
+      document.getElementById("kpiTotalDowntime").textContent = `${totalDowntime.toFixed(1)} hrs`;
+      const share = totalSpend > 0 ? (breakdownSpend / totalSpend) * 100 : 0;
+      document.getElementById("kpiBreakdownShare").textContent = `${share.toFixed(1)}%`;
+
+      const tbody = document.getElementById("summaryTableBody");
+      tbody.innerHTML = byMachine.map(r => {
+        const pct = totalSpend > 0 ? (r.total / totalSpend) * 100 : 0;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 font-semibold text-[#1b365d]"><button type="button" data-jump-machine="${r.id}" class="hover:underline">${r.id}</button></td>
+            <td class="px-3 py-2">${r.name}</td>
+            <td class="px-3 py-2 text-slate-500">${r.category}</td>
+            <td class="px-3 py-2 text-right">${r.count}</td>
+            <td class="px-3 py-2 text-right">${formatINR(r.parts)}</td>
+            <td class="px-3 py-2 text-right">${formatINR(r.labor)}</td>
+            <td class="px-3 py-2 text-right">${formatINR(r.external)}</td>
+            <td class="px-3 py-2 text-right">${formatINR(r.gst)}</td>
+            <td class="px-3 py-2 text-right font-bold text-slate-900">${formatINR(r.total)}</td>
+            <td class="px-3 py-2 text-right">${r.downtime.toFixed(1)}</td>
+            <td class="px-3 py-2 text-right">${pct.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join("");
+
+      if (typeof Chart !== "undefined") {
+        const ctx = document.getElementById("fleetChart").getContext("2d");
+        if (fleetChart) fleetChart.destroy();
+        fleetChart = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: byMachine.map(m => m.id),
+            datasets: [{
+              label: "Total Repair Spend (₹)",
+              data: byMachine.map(m => m.total),
+              backgroundColor: "#1b365d",
+              borderRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: { callback: v => "₹" + Number(v).toLocaleString("en-IN") }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    function renderMachinePage() {
+      const mId = document.getElementById("machinePageSelect").value;
+      const m = getMachine(mId);
+      const list = entries.filter(e => e.machineId === mId);
+
+      const total = list.reduce((s, e) => s + entryTotal(e), 0);
+      const downtime = list.reduce((s, e) => s + (Number(e.downtime) || 0), 0);
+      const avg = list.length > 0 ? total / list.length : 0;
+
+      document.getElementById("mKpiSpend").textContent = formatINR(total);
+      document.getElementById("mKpiCount").textContent = String(list.length);
+      document.getElementById("mKpiDowntime").textContent = `${downtime.toFixed(1)} hrs`;
+      document.getElementById("mKpiAvg").textContent = formatINR(avg);
+      document.getElementById("mHistoryTitle").textContent = `${m.id} (${m.name})`;
+
+      const tbody = document.getElementById("machineHistoryBody");
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="11" class="px-4 py-6 text-center text-slate-400">No repairs logged for this machine yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.slice().reverse().map(e => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2 whitespace-nowrap">${e.date || ""}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${e.workOrder || "-"}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${e.component}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${e.repairType}</td>
+          <td class="px-3 py-2">${e.description || ""}</td>
+          <td class="px-3 py-2 text-right">${formatINR(e.parts)}</td>
+          <td class="px-3 py-2 text-right">${formatINR(e.labor)}</td>
+          <td class="px-3 py-2 text-right">${formatINR(e.external)}</td>
+          <td class="px-3 py-2 text-right">${formatINR(e.gst)}</td>
+          <td class="px-3 py-2 text-right font-bold">${formatINR(entryTotal(e))}</td>
+          <td class="px-3 py-2 text-right">${(Number(e.downtime) || 0).toFixed(1)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderAll() {
+      renderRecentEntries();
+      renderDashboard();
+      renderMachinePage();
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+      });
+      ["entry", "dashboard", "machines", "sync"].forEach(name => {
+        document.getElementById(`tab-${name}`).classList.toggle("hidden", name !== tabName);
+      });
+      if (tabName === "dashboard") renderDashboard();
+      if (tabName === "machines") renderMachinePage();
+    }
+
+    // ==================== OCR PARSER ====================
+    function parseOcrTextIntoForm(text) {
+      const lower = text.toLowerCase();
+
+      // 1. Match Machine ID by unit number
+      let matchedMachine = null;
+      for (const m of FLEET) {
+        if (m.unit === "6869") {
+          if (lower.includes("6869")) {
+            matchedMachine = lower.includes("jcb") ? "JCB-6869" : "DMP-6869";
+            break;
+          }
+        } else if (lower.includes(m.unit)) {
+          matchedMachine = m.id;
+          break;
+        }
+      }
+      if (matchedMachine) document.getElementById("fMachineId").value = matchedMachine;
+
+      // 2. Match Date (DD/MM/YYYY or DD-MM-YYYY or YYYY-MM-DD)
+      const isoMatch = text.match(/\b(20\d{2})[-\/](\d{1,2})[-\/](\d{1,2})\b/);
+      const dmyMatch = text.match(/\b(\d{1,2})[-\/](\d{1,2})[-\/](20\d{2})\b/);
+      if (isoMatch) {
+        document.getElementById("fDate").value = `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+      } else if (dmyMatch) {
+        document.getElementById("fDate").value = `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
+      }
+
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // 3. Match Invoice / Bill / Work Order #
+      let invVal = null;
+      for (const line of lines) {
+        const m = line.match(/(?:invoice|inv|bill|work\s*order|wo)\s*(?:no\.?|num(?:ber)?|#)?\s*[:.\-]\s*([A-Z0-9][A-Z0-9\-\/]{1,20})/i);
+        if (m && !/^(work|order|date|no|number)$/i.test(m[1])) {
+          invVal = m[1].trim();
+          break;
+        }
+      }
+      if (!invVal) {
+        const directCode = text.match(/\b(?:WO|INV|BILL)[\-\/][A-Z0-9\-\/]{2,16}\b/i);
+        if (directCode) invVal = directCode[0].trim();
+      }
+      if (invVal) document.getElementById("fWorkOrder").value = invVal;
+
+      // 4. Match Amounts (GST, CGST+SGST, Labor, Total, Parts)
+      const extractLastAmount = (line) => {
+        const cleaned = line.replace(/\b\d+(?:\.\d+)?\s*%/g, " ");
+        const matches = cleaned.match(/\d[\d,]*(?:\.\d{1,2})?/g);
+        if (!matches) return null;
+        const val = parseFloat(matches[matches.length - 1].replace(/,/g, ""));
+        return Number.isFinite(val) ? Math.round(val) : null;
+      };
+
+      let gstVal = null;
+      let cgstVal = 0;
+      let sgstVal = 0;
+      let laborVal = null;
+      let totalVal = null;
+
+      for (const line of lines) {
+        if (/\bcgst\b/i.test(line) && !/\bsgst\b/i.test(line)) {
+          const v = extractLastAmount(line);
+          if (v !== null) cgstVal = v;
+        } else if (/\bsgst\b/i.test(line) && !/\bcgst\b/i.test(line)) {
+          const v = extractLastAmount(line);
+          if (v !== null) sgstVal = v;
+        } else if (/\b(?:total\s*gst|gst|igst|tax)\b/i.test(line) && !/\b(?:gstin|taxable)\b/i.test(line)) {
+          const v = extractLastAmount(line);
+          if (v !== null) gstVal = v;
+        }
+
+        if (/\b(?:labou?r|service\s*charges?|mechanic\s*charges?)\b/i.test(line)) {
+          const v = extractLastAmount(line);
+          if (v !== null && v > 0) laborVal = v;
+        }
+
+        if (/\b(?:grand\s*total|net\s*total|net\s*amount|total\s*amount|amount\s*payable)\b/i.test(line)) {
+          const v = extractLastAmount(line);
+          if (v !== null) totalVal = v;
+        } else if (totalVal === null && /\btotal\b/i.test(line) && !/\bsub\s*total\b/i.test(line)) {
+          const v = extractLastAmount(line);
+          if (v !== null) totalVal = v;
+        }
+      }
+
+      if (gstVal === null && (cgstVal > 0 || sgstVal > 0)) {
+        gstVal = cgstVal + sgstVal;
+      }
+
+      if (gstVal !== null) document.getElementById("fGst").value = gstVal;
+      if (laborVal !== null) document.getElementById("fLabor").value = laborVal;
+      if (totalVal !== null) {
+        const partsEst = Math.max(0, totalVal - (gstVal || 0) - (laborVal || 0));
+        document.getElementById("fParts").value = partsEst;
+      }
+
+      // 5. Auto-fill Vendor if blank
+      if (!document.getElementById("fVendor").value.trim() && lines.length > 0) {
+        const headerLine = lines.find(l => l.length >= 5 && !/\b(?:invoice|bill|date|machine|gst|total)\b/i.test(l));
+        if (headerLine) document.getElementById("fVendor").value = headerLine.slice(0, 60);
+      }
+
+      updateFormTotal();
+    }
+
+    async function handleRunOcr() {
+      if (!currentImageDataUrl) return;
+      const badge = document.getElementById("ocrStatusBadge");
+      const progWrap = document.getElementById("ocrProgressWrap");
+      const progBar = document.getElementById("ocrProgressBar");
+      const progText = document.getElementById("ocrProgressText");
+
+      if (typeof Tesseract === "undefined") {
+        badge.textContent = "Offline Mode";
+        showToast("OCR library unavailable offline — enter numbers using the photo preview.");
+        return;
+      }
+
+      badge.textContent = "Scanning...";
+      progWrap.classList.remove("hidden");
+      progBar.style.width = "10%";
+      progText.textContent = "Loading OCR engine...";
+
+      try {
+        const result = await Tesseract.recognize(currentImageDataUrl, "eng", {
+          logger: m => {
+            if (m.status === "recognizing text") {
+              const pct = Math.round((m.progress || 0) * 100);
+              progBar.style.width = `${pct}%`;
+              progText.textContent = `Reading bill text... ${pct}%`;
+            }
+          }
+        });
+        const text = (result && result.data && result.data.text) ? result.data.text.trim() : "";
+        document.getElementById("ocrRawText").value = text;
+        if (text) {
+          parseOcrTextIntoForm(text);
+          badge.textContent = "Scanned";
+          showToast("Bill scanned! Review the auto-filled fields before saving.");
+        } else {
+          badge.textContent = "No Text Found";
+          showToast("Could not detect clear text; enter details manually from the preview.");
+        }
+      } catch (err) {
+        badge.textContent = "OCR Error";
+        showToast("OCR scan failed. You can still read the photo preview and enter values.");
+      }
+    }
+
+    // ==================== EXCEL IMPORT / EXPORT ====================
+    function exportWorkbookXlsx() {
+      if (typeof XLSX === "undefined") {
+        showToast("Excel library not loaded; use CSV export instead.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Operator_Repair_Input
+      const inputRows = entries.map((e, i) => {
+        const m = getMachine(e.machineId);
+        return {
+          "Entry #": i + 1,
+          "Date": e.date,
+          "Work Order / Bill #": e.workOrder,
+          "Machine ID": e.machineId,
+          "Machine Name": m.name,
+          "Category": m.category,
+          "System / Component": e.component,
+          "Repair Type": e.repairType,
+          "Work Description": e.description,
+          "Parts Cost (INR)": Number(e.parts) || 0,
+          "Labor Cost (INR)": Number(e.labor) || 0,
+          "External Service (INR)": Number(e.external) || 0,
+          "GST / Tax (INR)": Number(e.gst) || 0,
+          "Total Cost (INR)": entryTotal(e),
+          "Downtime (Hrs)": Number(e.downtime) || 0,
+          "Vendor / Mechanic": e.vendor,
+          "Status": e.status
+        };
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inputRows), "Operator_Repair_Input");
+
+      // Sheet 2: Fleet_Financial_Summary
+      const sumRows = FLEET.map(m => {
+        const list = entries.filter(e => e.machineId === m.id);
+        const parts = list.reduce((s, e) => s + (Number(e.parts) || 0), 0);
+        const labor = list.reduce((s, e) => s + (Number(e.labor) || 0), 0);
+        const external = list.reduce((s, e) => s + (Number(e.external) || 0), 0);
+        const gst = list.reduce((s, e) => s + (Number(e.gst) || 0), 0);
+        const downtime = list.reduce((s, e) => s + (Number(e.downtime) || 0), 0);
+        return {
+          "Machine ID": m.id,
+          "Machine Name": m.name,
+          "Category": m.category,
+          "Repair Count": list.length,
+          "Parts Cost (INR)": parts,
+          "Labor Cost (INR)": labor,
+          "External Service (INR)": external,
+          "GST / Tax (INR)": gst,
+          "Total Repair Cost (INR)": parts + labor + external + gst,
+          "Downtime (Hrs)": downtime
+        };
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sumRows), "Fleet_Financial_Summary");
+
+      // Sheets 3..18: Individual Machine Pages
+      FLEET.forEach(m => {
+        const list = entries.filter(e => e.machineId === m.id).map((e, idx) => ({
+          "#": idx + 1,
+          "Date": e.date,
+          "Work Order #": e.workOrder,
+          "Component": e.component,
+          "Repair Type": e.repairType,
+          "Work Description": e.description,
+          "Parts (INR)": Number(e.parts) || 0,
+          "Labor (INR)": Number(e.labor) || 0,
+          "External (INR)": Number(e.external) || 0,
+          "GST (INR)": Number(e.gst) || 0,
+          "Total Cost (INR)": entryTotal(e),
+          "Downtime (Hrs)": Number(e.downtime) || 0,
+          "Status": e.status
+        }));
+        const ws = list.length ? XLSX.utils.json_to_sheet(list) : XLSX.utils.json_to_sheet([{ "Machine ID": m.id, "Machine Name": m.name, "Status": "No repairs logged yet" }]);
+        XLSX.utils.book_append_sheet(wb, ws, m.id);
+      });
+
+      XLSX.writeFile(wb, `mining_fleet_repairs_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast("Exported complete Excel workbook (.xlsx) with all 16 machine tabs.");
+    }
+
+    function exportCsv() {
+      const headers = ["Date", "Work Order #", "Machine ID", "Machine Name", "Component", "Repair Type", "Description", "Parts", "Labor", "External", "GST", "Total", "Downtime Hrs", "Vendor", "Status"];
+      const rows = entries.map(e => {
+        const m = getMachine(e.machineId);
+        return [
+          e.date, e.workOrder, e.machineId, m.name, e.component, e.repairType,
+          `"${(e.description || "").replace(/"/g, '""')}"`,
+          e.parts, e.labor, e.external, e.gst, entryTotal(e), e.downtime,
+          `"${(e.vendor || "").replace(/"/g, '""')}"`, e.status
+        ].join(",");
+      });
+      const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mining_fleet_repairs_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("CSV downloaded.");
+    }
+
+    function handleExcelImport(file) {
+      if (!file || typeof XLSX === "undefined") return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = new Uint8Array(ev.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+          const sheetName = wb.SheetNames.includes("Operator_Repair_Input") ? "Operator_Repair_Input" : wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+
+          let headerIdx = rows.findIndex(r => r.some(c => String(c).toLowerCase().includes("machine id")));
+          if (headerIdx === -1) headerIdx = 0;
+          const headers = rows[headerIdx].map(h => String(h).trim().toLowerCase());
+
+          const colIdx = (kw) => headers.findIndex(h => h.includes(kw));
+          const iDate = colIdx("date");
+          const iWo = colIdx("work order");
+          const iMid = colIdx("machine id");
+          const iComp = colIdx("component");
+          const iType = colIdx("repair type");
+          const iDesc = colIdx("description");
+          const iParts = colIdx("parts");
+          const iLabor = colIdx("labor");
+          const iExt = colIdx("external");
+          const iGst = colIdx("gst");
+          const iDown = colIdx("downtime");
+          const iVend = colIdx("vendor");
+          const iStat = colIdx("status");
+
+          const imported = [];
+          for (let r = headerIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            const mid = iMid >= 0 ? String(row[iMid] || "").trim() : "";
+            if (!mid) continue;
+            imported.push({
+              id: "IMP-" + Date.now() + "-" + r,
+              date: iDate >= 0 ? String(row[iDate] || "").slice(0, 10) : new Date().toISOString().slice(0, 10),
+              workOrder: iWo >= 0 ? String(row[iWo] || "") : "",
+              machineId: mid,
+              component: iComp >= 0 && row[iComp] ? String(row[iComp]) : "Other",
+              repairType: iType >= 0 && row[iType] ? String(row[iType]) : "Breakdown / Corrective",
+              description: iDesc >= 0 ? String(row[iDesc] || "") : "",
+              parts: iParts >= 0 ? Number(row[iParts]) || 0 : 0,
+              labor: iLabor >= 0 ? Number(row[iLabor]) || 0 : 0,
+              external: iExt >= 0 ? Number(row[iExt]) || 0 : 0,
+              gst: iGst >= 0 ? Number(row[iGst]) || 0 : 0,
+              downtime: iDown >= 0 ? Number(row[iDown]) || 0 : 0,
+              vendor: iVend >= 0 ? String(row[iVend] || "") : "",
+              status: iStat >= 0 && row[iStat] ? String(row[iStat]) : "Completed"
+            });
+          }
+
+          if (!imported.length) {
+            showToast("No valid machine rows found in that file.");
+            return;
+          }
+          entries = imported;
+          saveState();
+          renderAll();
+          showToast(`Imported ${imported.length} repair entries from ${file.name}.`);
+        } catch (err) {
+          showToast("Could not read that Excel file. Check the format and try again.");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // ==================== EVENT WIRING ====================
+    document.addEventListener("DOMContentLoaded", () => {
+      populateDropdowns();
+      loadState();
+      renderAll();
+
+      // Navigation tabs
+      document.getElementById("mainNav").addEventListener("click", ev => {
+        const btn = ev.target.closest("[data-tab]");
+        if (btn) switchTab(btn.dataset.tab);
+      });
+
+      // Cost live preview
+      document.querySelectorAll(".cost-input").forEach(inp => {
+        inp.addEventListener("input", updateFormTotal);
+      });
+
+      // Form submit
+      document.getElementById("repairForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const editId = document.getElementById("editEntryId").value;
+        const record = {
+          id: editId || ("REP-" + Date.now()),
+          date: document.getElementById("fDate").value,
+          workOrder: document.getElementById("fWorkOrder").value.trim(),
+          machineId: document.getElementById("fMachineId").value,
+          component: document.getElementById("fComponent").value,
+          repairType: document.getElementById("fRepairType").value,
+          description: document.getElementById("fDescription").value.trim(),
+          parts: Number(document.getElementById("fParts").value) || 0,
+          labor: Number(document.getElementById("fLabor").value) || 0,
+          external: Number(document.getElementById("fExternal").value) || 0,
+          gst: Number(document.getElementById("fGst").value) || 0,
+          downtime: Number(document.getElementById("fDowntime").value) || 0,
+          vendor: document.getElementById("fVendor").value.trim(),
+          status: document.getElementById("fStatus").value
+        };
+
+        if (editId) {
+          const idx = entries.findIndex(x => x.id === editId);
+          if (idx !== -1) entries[idx] = record;
+          showToast("Repair entry updated.");
+        } else {
+          entries.push(record);
+          showToast("Repair entry saved & synced.");
+        }
+        saveState();
+        resetForm();
+        renderAll();
+      });
+
+      document.getElementById("resetFormBtn").addEventListener("click", resetForm);
+      document.getElementById("searchEntriesInput").addEventListener("input", renderRecentEntries);
+
+      // Table actions (Edit / Delete) via delegation
+      document.getElementById("recentEntriesBody").addEventListener("click", ev => {
+        const btn = ev.target.closest("[data-action]");
+        if (!btn) return;
+        const id = btn.dataset.id;
+        if (btn.dataset.action === "delete") {
+          openConfirm("Delete Repair Entry", "Remove this repair entry from the fleet log?", () => {
+            entries = entries.filter(e => e.id !== id);
+            saveState();
+            renderAll();
+            showToast("Entry deleted.");
+          });
+        } else if (btn.dataset.action === "edit") {
+          const e = entries.find(x => x.id === id);
+          if (!e) return;
+          document.getElementById("editEntryId").value = e.id;
+          document.getElementById("fDate").value = e.date || "";
+          document.getElementById("fWorkOrder").value = e.workOrder || "";
+          document.getElementById("fMachineId").value = e.machineId;
+          document.getElementById("fComponent").value = e.component;
+          document.getElementById("fRepairType").value = e.repairType;
+          document.getElementById("fStatus").value = e.status;
+          document.getElementById("fDescription").value = e.description || "";
+          document.getElementById("fParts").value = e.parts || 0;
+          document.getElementById("fLabor").value = e.labor || 0;
+          document.getElementById("fExternal").value = e.external || 0;
+          document.getElementById("fGst").value = e.gst || 0;
+          document.getElementById("fDowntime").value = e.downtime || 0;
+          document.getElementById("fVendor").value = e.vendor || "";
+          document.getElementById("editingBadge").classList.remove("hidden");
+          document.getElementById("saveEntryBtn").textContent = "Update Entry";
+          updateFormTotal();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+
+      // Jump from summary table to machine page
+      document.getElementById("summaryTableBody").addEventListener("click", ev => {
+        const btn = ev.target.closest("[data-jump-machine]");
+        if (!btn) return;
+        document.getElementById("machinePageSelect").value = btn.dataset.jumpMachine;
+        switchTab("machines");
+      });
+
+      document.getElementById("machinePageSelect").addEventListener("change", renderMachinePage);
+
+      // Photo Upload & OCR
+      document.getElementById("billPhotoInput").addEventListener("change", ev => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = e => {
+          currentImageDataUrl = e.target.result;
+          document.getElementById("billPreviewImg").src = currentImageDataUrl;
+          document.getElementById("ocrPreviewWrap").classList.remove("hidden");
+          document.getElementById("ocrStatusBadge").textContent = "Photo Loaded";
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById("runOcrBtn").addEventListener("click", handleRunOcr);
+      document.getElementById("clearPhotoBtn").addEventListener("click", () => {
+        currentImageDataUrl = null;
+        document.getElementById("billPhotoInput").value = "";
+        document.getElementById("ocrPreviewWrap").classList.add("hidden");
+        document.getElementById("ocrRawText").value = "";
+        document.getElementById("ocrProgressWrap").classList.add("hidden");
+        document.getElementById("ocrStatusBadge").textContent = "Ready";
+      });
+
+      // Google Sheets Sync
+      function loadGsConfig() {
+        try {
+          const url = localStorage.getItem(GS_URL_KEY) || "";
+          const auto = localStorage.getItem(GS_AUTO_KEY);
+          document.getElementById("gsWebAppUrl").value = url;
+          document.getElementById("gsAutoSyncChk").checked = auto !== "false";
+          if (url) {
+            const b = document.getElementById("gsStatusBadge");
+            b.textContent = "URL Saved";
+            b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+          }
+        } catch (e) {}
+      }
+
+      async function pullFromGoogleSheet(silent = false) {
+        const url = document.getElementById("gsWebAppUrl").value.trim();
+        if (!url) { if (!silent) showToast("Paste your Google Apps Script Web App URL first."); return; }
+        const b = document.getElementById("gsStatusBadge");
+        b.textContent = "Syncing...";
+        try {
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data && Array.isArray(data.entries)) {
+            entries = data.entries;
+            saveState();
+            renderAll();
+            b.textContent = "Connected";
+            b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+            if (!silent) showToast(`Pulled ${entries.length} entries from Google Sheet.`);
+          } else {
+            throw new Error("Invalid response");
+          }
+        } catch (err) {
+          b.textContent = "Sync Error";
+          b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700";
+          if (!silent) showToast("Could not connect to Google Sheet URL. Check deployment permissions (Anyone).");
+        }
+      }
+
+      async function pushToGoogleSheet(silent = false) {
+        const url = document.getElementById("gsWebAppUrl").value.trim();
+        if (!url) return;
+        const b = document.getElementById("gsStatusBadge");
+        try {
+          const payload = entries.map(e => {
+            const m = getMachine(e.machineId);
+            return { ...e, machineName: m.name, category: m.category, total: entryTotal(e) };
+          });
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "syncAll", entries: payload })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            b.textContent = "Synced";
+            b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+            if (!silent) showToast(`Synced ${entries.length} entries to Google Sheet.`);
+          }
+        } catch (err) {
+          b.textContent = "Sync Error";
+          b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700";
+          if (!silent) showToast("Push to Google Sheet failed. Verify Web App URL.");
+        }
+      }
+
+      loadGsConfig();
+      if (document.getElementById("gsWebAppUrl").value.trim()) {
+        pullFromGoogleSheet(true);
+      }
+
+      document.getElementById("gsSaveUrlBtn").addEventListener("click", () => {
+        const url = document.getElementById("gsWebAppUrl").value.trim();
+        try { localStorage.setItem(GS_URL_KEY, url); } catch (e) {}
+        pullFromGoogleSheet(false);
+      });
+      document.getElementById("gsPullBtn").addEventListener("click", () => pullFromGoogleSheet(false));
+      document.getElementById("gsPushBtn").addEventListener("click", () => pushToGoogleSheet(false));
+      document.getElementById("gsAutoSyncChk").addEventListener("change", ev => {
+        try { localStorage.setItem(GS_AUTO_KEY, String(ev.target.checked)); } catch (e) {}
+      });
+
+      // Hook saveState to auto-sync when enabled
+      const _origSaveState = saveState;
+      saveState = function() {
+        _origSaveState();
+        const url = document.getElementById("gsWebAppUrl").value.trim();
+        const auto = document.getElementById("gsAutoSyncChk").checked;
+        if (url && auto) pushToGoogleSheet(true);
+      };
+
+      // Excel Sync
+      document.getElementById("exportXlsxBtn").addEventListener("click", exportWorkbookXlsx);
+      document.getElementById("exportCsvBtn").addEventListener("click", exportCsv);
+      document.getElementById("excelImportInput").addEventListener("change", ev => {
+        const f = ev.target.files && ev.target.files[0];
+        if (f) handleExcelImport(f);
+        ev.target.value = "";
+      });
+      document.getElementById("clearAllDataBtn").addEventListener("click", () => {
+        openConfirm("Clear All Entries", "This will remove all logged repair entries from this browser. Make sure you exported to Excel first.", () => {
+          entries = [];
+          saveState();
+          renderAll();
+          showToast("All entries cleared.");
+        });
+      });
+
+      // Modal buttons
+      document.getElementById("confirmCancelBtn").addEventListener("click", closeConfirm);
+      document.getElementById("confirmOkBtn").addEventListener("click", () => {
+        if (confirmCallback) confirmCallback();
+        closeConfirm();
+      });
+    });
+  </script>
+</body>
+</html>
