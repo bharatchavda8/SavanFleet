@@ -341,27 +341,21 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Live Google Sheets Sync (Two-Way)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Connect your Google Apps Script Web App URL to sync entries automatically with your Google Sheet</p>
+            <p class="text-xs text-slate-500 mt-0.5">Connected to SavanFleetLog Google Sheet (locked to your live backend)</p>
           </div>
-          <span id="gsStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Not Connected</span>
+          <span id="gsStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Connected</span>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div class="md:col-span-8">
-            <label for="gsWebAppUrl" class="block text-xs font-medium text-slate-700 mb-1">Google Apps Script Web App URL</label>
-            <input id="gsWebAppUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
-          </div>
-          <div class="md:col-span-4 flex gap-2">
-            <button type="button" id="gsSaveUrlBtn" class="flex-1 bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-semibold px-3 py-2 rounded-lg transition">Save &amp; Test</button>
-            <button type="button" id="gsPullBtn" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Pull Sheet</button>
-            <button type="button" id="gsPushBtn" class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Push All</button>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input id="gsAutoSyncChk" type="checkbox" checked class="rounded border-slate-300 text-[#1b365d]" />
+            <span>Auto-sync to Google Sheet whenever I save, edit, or delete a repair entry</span>
+          </label>
+          <div class="flex gap-2">
+            <button type="button" id="gsPullBtn" class="bg-[#1b365d] hover:bg-[#142947] text-white px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition">Pull from Sheet</button>
+            <button type="button" id="gsPushBtn" class="px-4 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 transition">Push All to Sheet</button>
           </div>
         </div>
-
-        <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-          <input id="gsAutoSyncChk" type="checkbox" checked class="rounded border-slate-300 text-[#1b365d]" />
-          <span>Auto-sync to Google Sheet whenever I save, edit, or delete a repair entry</span>
-        </label>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
@@ -417,6 +411,7 @@
     const REPAIR_TYPES = ["Preventive Maintenance", "Breakdown / Corrective", "Major Overhaul"];
     const STATUSES = ["Completed", "In Progress", "Pending"];
     const STORAGE_KEY = "mining_fleet_repairs_v1";
+    const DEFAULT_GS_URL = "https://script.google.com/macros/s/AKfycbwpEjopSrnAQvMbbj5v4hJetcow5bO3QEowNv2oHUqt0gr-iEYmS27G6VnfP2gqZbkq/exec";
     const GS_URL_KEY = "savan_fleet_gs_url_v1";
     const GS_AUTO_KEY = "savan_fleet_gs_auto_v1";
 
@@ -1165,32 +1160,25 @@
 
       // Google Sheets Sync
       function loadGsConfig() {
+        let auto = "true";
         try {
-          const url = localStorage.getItem(GS_URL_KEY) || "";
-          const auto = localStorage.getItem(GS_AUTO_KEY);
-          document.getElementById("gsWebAppUrl").value = url;
-          document.getElementById("gsAutoSyncChk").checked = auto !== "false";
-          if (url) {
-            const b = document.getElementById("gsStatusBadge");
-            b.textContent = "URL Saved";
-            b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
-          }
+          const savedAuto = localStorage.getItem(GS_AUTO_KEY);
+          if (savedAuto !== null) auto = savedAuto;
         } catch (e) {}
+        document.getElementById("gsAutoSyncChk").checked = auto !== "false";
       }
 
       async function pullFromGoogleSheet(silent = false) {
-        const url = document.getElementById("gsWebAppUrl").value.trim();
-        if (!url) { if (!silent) showToast("Paste your Google Apps Script Web App URL first."); return; }
         const b = document.getElementById("gsStatusBadge");
         b.textContent = "Syncing...";
         try {
-          const res = await fetch(url);
+          const res = await fetch(DEFAULT_GS_URL);
           const data = await res.json();
           if (data && Array.isArray(data.entries)) {
             entries = data.entries;
-            saveState();
+            _origSaveState();
             renderAll();
-            b.textContent = "Connected";
+            b.textContent = "Synced";
             b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
             if (!silent) showToast(`Pulled ${entries.length} entries from Google Sheet.`);
           } else {
@@ -1199,20 +1187,18 @@
         } catch (err) {
           b.textContent = "Sync Error";
           b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700";
-          if (!silent) showToast("Could not connect to Google Sheet URL. Check deployment permissions (Anyone).");
+          if (!silent) showToast("Could not connect to Google Sheet.");
         }
       }
 
       async function pushToGoogleSheet(silent = false) {
-        const url = document.getElementById("gsWebAppUrl").value.trim();
-        if (!url) return;
         const b = document.getElementById("gsStatusBadge");
         try {
           const payload = entries.map(e => {
             const m = getMachine(e.machineId);
             return { ...e, machineName: m.name, category: m.category, total: entryTotal(e) };
           });
-          const res = await fetch(url, {
+          const res = await fetch(DEFAULT_GS_URL, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify({ action: "syncAll", entries: payload })
@@ -1226,34 +1212,25 @@
         } catch (err) {
           b.textContent = "Sync Error";
           b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700";
-          if (!silent) showToast("Push to Google Sheet failed. Verify Web App URL.");
+          if (!silent) showToast("Push to Google Sheet failed.");
         }
       }
 
-      loadGsConfig();
-      if (document.getElementById("gsWebAppUrl").value.trim()) {
-        pullFromGoogleSheet(true);
-      }
+      const _origSaveState = saveState;
+      saveState = function() {
+        _origSaveState();
+        const auto = document.getElementById("gsAutoSyncChk").checked;
+        if (auto) pushToGoogleSheet(true);
+      };
 
-      document.getElementById("gsSaveUrlBtn").addEventListener("click", () => {
-        const url = document.getElementById("gsWebAppUrl").value.trim();
-        try { localStorage.setItem(GS_URL_KEY, url); } catch (e) {}
-        pullFromGoogleSheet(false);
-      });
+      loadGsConfig();
+      pullFromGoogleSheet(true);
+
       document.getElementById("gsPullBtn").addEventListener("click", () => pullFromGoogleSheet(false));
       document.getElementById("gsPushBtn").addEventListener("click", () => pushToGoogleSheet(false));
       document.getElementById("gsAutoSyncChk").addEventListener("change", ev => {
         try { localStorage.setItem(GS_AUTO_KEY, String(ev.target.checked)); } catch (e) {}
       });
-
-      // Hook saveState to auto-sync when enabled
-      const _origSaveState = saveState;
-      saveState = function() {
-        _origSaveState();
-        const url = document.getElementById("gsWebAppUrl").value.trim();
-        const auto = document.getElementById("gsAutoSyncChk").checked;
-        if (url && auto) pushToGoogleSheet(true);
-      };
 
       // Excel Sync
       document.getElementById("exportXlsxBtn").addEventListener("click", exportWorkbookXlsx);
