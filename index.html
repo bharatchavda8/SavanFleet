@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1b365d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Savan Fleet Log" />
   <title>Savan Fleet Log — Repair Entry, Photo OCR &amp; Google Sheets Sync</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -25,7 +28,7 @@
         <div class="w-9 h-9 rounded-lg bg-[#1b365d] text-white flex items-center justify-center font-bold text-sm">SF</div>
         <div>
           <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Savan Fleet Log</h1>
-          <p class="text-xs text-slate-500">SavanFleetLog.in · 16 Machines · Photo OCR · Google Sheets Sync</p>
+          <p class="text-xs text-slate-500">SavanFleetLog.in · <span id="hdrMachineCount">16</span> Machines · Photo OCR · Google Sheets Sync</p>
         </div>
       </div>
 
@@ -34,6 +37,7 @@
         <button type="button" data-tab="dashboard" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Fleet Dashboard</button>
         <button type="button" data-tab="machines" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Machine Pages</button>
         <button type="button" data-tab="sync" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Sheets &amp; Excel Sync</button>
+        <button type="button" data-tab="settings" class="tab-btn px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition">Settings</button>
       </nav>
     </div>
   </header>
@@ -171,10 +175,14 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label for="fDowntime" class="block text-xs font-medium text-slate-700 mb-1">Downtime (Hours)</label>
                 <input id="fDowntime" type="number" min="0" step="0.5" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+              </div>
+              <div>
+                <label for="fSmr" class="block text-xs font-medium text-slate-700 mb-1">Meter Reading (Hrs / KM)</label>
+                <input id="fSmr" type="number" min="0" step="1" placeholder="e.g. 4520" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
               </div>
               <div>
                 <label for="fVendor" class="block text-xs font-medium text-slate-700 mb-1">Vendor / Mechanic Name</label>
@@ -229,7 +237,7 @@
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div class="text-xs font-semibold text-slate-500 uppercase">Total Repair Entries</div>
           <div id="kpiTotalCount" class="text-2xl font-bold text-[#1b365d] mt-1">0</div>
-          <div class="text-xs text-slate-400 mt-1">Across all 16 machines</div>
+          <div class="text-xs text-slate-400 mt-1">Across all <span id="kpiMachineCount">16</span> machines</div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
           <div class="text-xs font-semibold text-slate-500 uppercase">Total Downtime</div>
@@ -382,10 +390,76 @@
       </div>
     </section>
 
+    <!-- ==================== TAB 5: SETTINGS (MANAGE FLEET) ==================== -->
+    <section id="tab-settings" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Add New Machine Form -->
+        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Add New Machine</h2>
+            <p class="text-xs text-slate-500 mt-0.5">New machines appear immediately in the Entry Form, OCR scanner, Dashboard, Machine Pages, and Excel exports.</p>
+          </div>
+
+          <form id="addMachineForm" class="space-y-3.5">
+            <div>
+              <label for="nmId" class="block text-xs font-medium text-slate-700 mb-1">Machine ID *</label>
+              <input id="nmId" type="text" required placeholder="e.g. DMP-9091 or EXC-C320" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+            </div>
+            <div>
+              <label for="nmName" class="block text-xs font-medium text-slate-700 mb-1">Machine Name *</label>
+              <input id="nmName" type="text" required placeholder="e.g. Dumper 9091 or CAT Excavator 320" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+            </div>
+            <div>
+              <label for="nmCategory" class="block text-xs font-medium text-slate-700 mb-1">Category *</label>
+              <select id="nmCategory" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1b365d]">
+                <option value="Dumper">Dumper</option>
+                <option value="Excavator">Excavator</option>
+                <option value="JCB / Backhoe">JCB / Backhoe</option>
+                <option value="Screener">Screener</option>
+                <option value="Wheel Loader">Wheel Loader</option>
+                <option value="Crusher">Crusher</option>
+                <option value="Drill Rig">Drill Rig</option>
+                <option value="Dozer">Dozer</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="nmUnit" class="block text-xs font-medium text-slate-700 mb-1">OCR Match Keyword / Unit #</label>
+              <input id="nmUnit" type="text" placeholder="e.g. 9091 (used to auto-detect from bill photos)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+            </div>
+            <button type="submit" id="addMachineBtn" class="w-full bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-semibold py-2.5 px-4 rounded-lg transition">Add Machine to Fleet</button>
+          </form>
+        </div>
+
+        <!-- Registered Fleet List -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">Registered Fleet (<span id="settingsFleetCount">16</span> Machines)</h3>
+            <span class="text-xs text-slate-500">Synced with local storage &amp; Google Sheet</span>
+          </div>
+          <div class="overflow-x-auto max-h-[28rem] overflow-y-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-[#1b365d] text-white sticky top-0">
+                <tr>
+                  <th class="px-3 py-2.5 font-semibold">Machine ID</th>
+                  <th class="px-3 py-2.5 font-semibold">Machine Name</th>
+                  <th class="px-3 py-2.5 font-semibold">Category</th>
+                  <th class="px-3 py-2.5 font-semibold">OCR Keyword</th>
+                  <th class="px-3 py-2.5 font-semibold text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="fleetSettingsBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <script>
-    const FLEET = [
+    const DEFAULT_FLEET = [
       { id: "DMP-4748", name: "Dumper 4748", category: "Dumper", unit: "4748" },
       { id: "DMP-4849", name: "Dumper 4849", category: "Dumper", unit: "4849" },
       { id: "DMP-4950", name: "Dumper 4950", category: "Dumper", unit: "4950" },
@@ -411,6 +485,8 @@
     const REPAIR_TYPES = ["Preventive Maintenance", "Breakdown / Corrective", "Major Overhaul"];
     const STATUSES = ["Completed", "In Progress", "Pending"];
     const STORAGE_KEY = "mining_fleet_repairs_v1";
+    const FLEET_STORAGE_KEY = "savan_fleet_machines_v1";
+    let FLEET = DEFAULT_FLEET.map(m => ({ ...m }));
     const DEFAULT_GS_URL = "https://script.google.com/macros/s/AKfycbwpEjopSrnAQvMbbj5v4hJetcow5bO3QEowNv2oHUqt0gr-iEYmS27G6VnfP2gqZbkq/exec";
     const GS_URL_KEY = "savan_fleet_gs_url_v1";
     const GS_AUTO_KEY = "savan_fleet_gs_auto_v1";
@@ -444,9 +520,30 @@
       confirmCallback = null;
     }
 
+    function saveFleetLocal() {
+      try {
+        localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(FLEET));
+      } catch (e) {}
+    }
+
+    function loadFleetLocal() {
+      try {
+        const raw = localStorage.getItem(FLEET_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            FLEET = parsed;
+            return;
+          }
+        }
+      } catch (e) {}
+      FLEET = DEFAULT_FLEET.map(m => ({ ...m }));
+    }
+
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+        localStorage.setItem(FLEET_STORAGE_KEY, JSON.stringify(FLEET));
       } catch (e) {
         // Storage unavailable in restricted mode
       }
@@ -492,9 +589,14 @@
       return FLEET.find(m => m.id === id) || { id, name: id, category: "Other" };
     }
 
-    function populateDropdowns() {
+    function refreshMachineDropdowns() {
       const mSel = document.getElementById("fMachineId");
       const mPageSel = document.getElementById("machinePageSelect");
+      const prevFormVal = mSel.value;
+      const prevPageVal = mPageSel.value;
+
+      mSel.innerHTML = "";
+      mPageSel.innerHTML = "";
       FLEET.forEach(m => {
         const opt1 = document.createElement("option");
         opt1.value = m.id;
@@ -506,6 +608,32 @@
         opt2.textContent = `${m.id} — ${m.name}`;
         mPageSel.appendChild(opt2);
       });
+
+      if (prevFormVal && FLEET.some(m => m.id === prevFormVal)) mSel.value = prevFormVal;
+      if (prevPageVal && FLEET.some(m => m.id === prevPageVal)) mPageSel.value = prevPageVal;
+
+      document.getElementById("hdrMachineCount").textContent = String(FLEET.length);
+      document.getElementById("kpiMachineCount").textContent = String(FLEET.length);
+      document.getElementById("settingsFleetCount").textContent = String(FLEET.length);
+    }
+
+    function renderFleetSettings() {
+      const tbody = document.getElementById("fleetSettingsBody");
+      tbody.innerHTML = FLEET.map(m => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2.5 font-semibold text-[#1b365d] whitespace-nowrap">${m.id}</td>
+          <td class="px-3 py-2.5">${m.name}</td>
+          <td class="px-3 py-2.5 text-slate-600">${m.category}</td>
+          <td class="px-3 py-2.5 font-mono text-slate-500">${m.unit || "-"}</td>
+          <td class="px-3 py-2.5 text-center">
+            <button type="button" data-remove-machine="${m.id}" class="text-red-600 hover:underline font-medium">Remove</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function populateDropdowns() {
+      refreshMachineDropdowns();
 
       const fillSelect = (id, list) => {
         const el = document.getElementById(id);
@@ -571,7 +699,7 @@
             <td class="px-3 py-2.5 whitespace-nowrap"><span class="font-semibold text-[#1b365d]">${e.machineId}</span> <span class="text-slate-500">${m.name}</span></td>
             <td class="px-3 py-2.5 whitespace-nowrap">${e.component}</td>
             <td class="px-3 py-2.5 whitespace-nowrap">${e.repairType}</td>
-            <td class="px-3 py-2.5 max-w-xs truncate" title="${(e.description || "").replace(/"/g, "&quot;")}">${e.description || ""}</td>
+            <td class="px-3 py-2.5 max-w-xs truncate" title="${(e.description || "").replace(/"/g, "&quot;")}">${e.description || ""}${e.billUrl ? ` <a href="${e.billUrl}" target="_blank" rel="noopener noreferrer" class="text-[#1b365d] underline ml-1">[Bill]</a>` : ""}</td>
             <td class="px-3 py-2.5 text-right font-semibold">${formatINR(tot)}</td>
             <td class="px-3 py-2.5 text-right">${(Number(e.downtime) || 0).toFixed(1)}</td>
             <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${badgeCls}">${e.status}</span></td>
@@ -698,20 +826,23 @@
     }
 
     function renderAll() {
+      refreshMachineDropdowns();
       renderRecentEntries();
       renderDashboard();
       renderMachinePage();
+      renderFleetSettings();
     }
 
     function switchTab(tabName) {
       document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.tab === tabName);
       });
-      ["entry", "dashboard", "machines", "sync"].forEach(name => {
+      ["entry", "dashboard", "machines", "sync", "settings"].forEach(name => {
         document.getElementById(`tab-${name}`).classList.toggle("hidden", name !== tabName);
       });
       if (tabName === "dashboard") renderDashboard();
       if (tabName === "machines") renderMachinePage();
+      if (tabName === "settings") renderFleetSettings();
     }
 
     // ==================== OCR PARSER ====================
@@ -1036,6 +1167,7 @@
 
     // ==================== EVENT WIRING ====================
     document.addEventListener("DOMContentLoaded", () => {
+      loadFleetLocal();
       populateDropdowns();
       loadState();
       renderAll();
@@ -1055,6 +1187,7 @@
       document.getElementById("repairForm").addEventListener("submit", ev => {
         ev.preventDefault();
         const editId = document.getElementById("editEntryId").value;
+        const existing = editId ? entries.find(x => x.id === editId) : null;
         const record = {
           id: editId || ("REP-" + Date.now()),
           date: document.getElementById("fDate").value,
@@ -1068,8 +1201,10 @@
           external: Number(document.getElementById("fExternal").value) || 0,
           gst: Number(document.getElementById("fGst").value) || 0,
           downtime: Number(document.getElementById("fDowntime").value) || 0,
+          smr: Number(document.getElementById("fSmr").value) || 0,
           vendor: document.getElementById("fVendor").value.trim(),
-          status: document.getElementById("fStatus").value
+          status: document.getElementById("fStatus").value,
+          billUrl: existing && existing.billUrl ? existing.billUrl : ""
         };
 
         if (editId) {
@@ -1078,9 +1213,19 @@
           showToast("Repair entry updated.");
         } else {
           entries.push(record);
-          showToast("Repair entry saved & synced.");
+          showToast("Repair entry saved & syncing...");
         }
-        saveState();
+        _origSaveState();
+        const auto = document.getElementById("gsAutoSyncChk").checked;
+        if (auto) {
+          const m = getMachine(record.machineId);
+          postToGoogleSheet({
+            action: "upsertEntry",
+            entry: { ...record, machineName: m.name, category: m.category, total: entryTotal(record) },
+            billImageBase64: currentImageDataUrl || "",
+            fleet: FLEET
+          }, null, true);
+        }
         resetForm();
         renderAll();
       });
@@ -1096,7 +1241,10 @@
         if (btn.dataset.action === "delete") {
           openConfirm("Delete Repair Entry", "Remove this repair entry from the fleet log?", () => {
             entries = entries.filter(e => e.id !== id);
-            saveState();
+            _origSaveState();
+            if (document.getElementById("gsAutoSyncChk").checked) {
+              postToGoogleSheet({ action: "deleteEntry", id }, null, true);
+            }
             renderAll();
             showToast("Entry deleted.");
           });
@@ -1116,6 +1264,7 @@
           document.getElementById("fExternal").value = e.external || 0;
           document.getElementById("fGst").value = e.gst || 0;
           document.getElementById("fDowntime").value = e.downtime || 0;
+          document.getElementById("fSmr").value = e.smr || "";
           document.getElementById("fVendor").value = e.vendor || "";
           document.getElementById("editingBadge").classList.remove("hidden");
           document.getElementById("saveEntryBtn").textContent = "Update Entry";
@@ -1175,6 +1324,9 @@
           const res = await fetch(DEFAULT_GS_URL);
           const data = await res.json();
           if (data && Array.isArray(data.entries)) {
+            if (Array.isArray(data.fleet) && data.fleet.length > 0) {
+              FLEET = data.fleet;
+            }
             entries = data.entries;
             _origSaveState();
             renderAll();
@@ -1191,29 +1343,48 @@
         }
       }
 
-      async function pushToGoogleSheet(silent = false) {
+      async function postToGoogleSheet(bodyObj, successMsg, silent = false) {
         const b = document.getElementById("gsStatusBadge");
+        b.textContent = "Syncing...";
         try {
-          const payload = entries.map(e => {
-            const m = getMachine(e.machineId);
-            return { ...e, machineName: m.name, category: m.category, total: entryTotal(e) };
-          });
           const res = await fetch(DEFAULT_GS_URL, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ action: "syncAll", entries: payload })
+            body: JSON.stringify(bodyObj)
           });
           const data = await res.json();
           if (data && data.ok) {
             b.textContent = "Synced";
             b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
-            if (!silent) showToast(`Synced ${entries.length} entries to Google Sheet.`);
+            if (data.billUrl && bodyObj.entry) {
+              const target = entries.find(x => x.id === bodyObj.entry.id);
+              if (target) {
+                target.billUrl = data.billUrl;
+                _origSaveState();
+                renderRecentEntries();
+              }
+            }
+            if (!silent && successMsg) showToast(successMsg);
+          } else {
+            throw new Error("Sync failed");
           }
         } catch (err) {
           b.textContent = "Sync Error";
           b.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-red-100 text-red-700";
-          if (!silent) showToast("Push to Google Sheet failed.");
+          if (!silent) showToast("Google Sheet sync failed.");
         }
+      }
+
+      async function pushToGoogleSheet(silent = false) {
+        const payload = entries.map(e => {
+          const m = getMachine(e.machineId);
+          return { ...e, machineName: m.name, category: m.category, total: entryTotal(e) };
+        });
+        await postToGoogleSheet(
+          { action: "syncAll", entries: payload, fleet: FLEET },
+          `Synced ${entries.length} entries to Google Sheet.`,
+          silent
+        );
       }
 
       const _origSaveState = saveState;
@@ -1246,6 +1417,50 @@
           saveState();
           renderAll();
           showToast("All entries cleared.");
+        });
+      });
+
+      // Settings: Add & Remove Machines
+      document.getElementById("addMachineForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const rawId = document.getElementById("nmId").value.trim().toUpperCase().replace(/[^A-Z0-9\-_]/g, "");
+        const name = document.getElementById("nmName").value.trim();
+        const category = document.getElementById("nmCategory").value;
+        let unit = document.getElementById("nmUnit").value.trim().toLowerCase();
+
+        if (!rawId || !name) {
+          showToast("Enter both Machine ID and Machine Name.");
+          return;
+        }
+        if (FLEET.some(m => m.id.toUpperCase() === rawId)) {
+          showToast(`Machine ID ${rawId} already exists.`);
+          return;
+        }
+        if (!unit) {
+          const digits = rawId.match(/\d{2,}/);
+          unit = digits ? digits[0] : rawId.toLowerCase();
+        }
+
+        FLEET.push({ id: rawId, name, category, unit });
+        saveState();
+        renderAll();
+        document.getElementById("addMachineForm").reset();
+        showToast(`Added ${rawId} (${name}) to fleet.`);
+      });
+
+      document.getElementById("fleetSettingsBody").addEventListener("click", ev => {
+        const btn = ev.target.closest("[data-remove-machine]");
+        if (!btn) return;
+        const mId = btn.dataset.removeMachine;
+        if (FLEET.length <= 1) {
+          showToast("At least one machine must remain in the fleet.");
+          return;
+        }
+        openConfirm("Remove Machine", `Remove ${mId} from your active fleet list? Existing repair logs will stay intact.`, () => {
+          FLEET = FLEET.filter(m => m.id !== mId);
+          saveState();
+          renderAll();
+          showToast(`Removed ${mId} from fleet.`);
         });
       });
 
