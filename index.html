@@ -45,6 +45,22 @@
   <!-- Toast Banner -->
   <div id="toastBox" class="fixed bottom-4 right-4 z-50 hidden max-w-sm bg-slate-900 text-white text-sm px-4 py-3 rounded-lg shadow-lg flex items-center gap-2"></div>
 
+  <!-- 4-Digit Operator PIN Modal -->
+  <div id="pinModal" class="fixed inset-0 z-50 hidden bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-xs w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+      <div class="w-11 h-11 rounded-xl bg-[#1b365d] text-white flex items-center justify-center font-bold text-base mx-auto">SF</div>
+      <div>
+        <h3 class="text-base font-bold text-slate-900">Enter Operator PIN</h3>
+        <p class="text-xs text-slate-500 mt-1">Enter your 4-digit site PIN to access Savan Fleet Log</p>
+      </div>
+      <form id="pinUnlockForm" class="space-y-3">
+        <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required placeholder="••••" class="w-full text-center tracking-[0.6em] text-xl font-bold rounded-lg border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+        <p id="pinErrorText" class="hidden text-xs text-red-600 font-medium">Incorrect PIN. Try again.</p>
+        <button type="submit" class="w-full bg-[#1b365d] hover:bg-[#142947] text-white text-sm font-semibold py-2.5 rounded-lg transition">Unlock</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Confirmation Modal -->
   <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl border border-slate-200">
@@ -315,6 +331,12 @@
           </div>
         </div>
 
+        <div class="bg-white rounded-xl border border-slate-200 px-5 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div><span class="text-slate-500 font-medium">Latest Meter (SMR):</span> <span id="mLatestSmr" class="font-bold text-slate-900">—</span></div>
+          <div><span class="text-slate-500 font-medium">Est. Cost / Meter Unit:</span> <span id="mCostPerSmr" class="font-bold text-[#1b365d]">—</span></div>
+          <div><span class="text-slate-500 font-medium">PM Service Status:</span> <span id="mPmStatus" class="font-semibold text-emerald-700">OK</span></div>
+        </div>
+
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 border-b border-slate-200">
             <h3 class="text-sm font-bold text-slate-900">Repair History for <span id="mHistoryTitle"></span></h3>
@@ -340,6 +362,19 @@
             </table>
           </div>
         </div>
+      </div>
+
+      <!-- Security: 4-Digit Operator PIN -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-end justify-between gap-4">
+        <div class="max-w-md">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Operator 4-Digit PIN Lock</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Optional PIN prompt when opening Savan Fleet Log on site phones. Leave blank and save to disable.</p>
+        </div>
+        <form id="pinConfigForm" class="flex flex-wrap items-center gap-2">
+          <input id="pinConfigInput" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" class="w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm text-center tracking-widest focus:outline-none focus:ring-2 focus:ring-[#1b365d]" />
+          <button type="submit" id="savePinBtn" class="bg-[#1b365d] hover:bg-[#142947] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition">Save PIN</button>
+          <button type="button" id="lockNowBtn" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">Lock Now</button>
+        </form>
       </div>
     </section>
 
@@ -490,6 +525,7 @@
     const DEFAULT_GS_URL = "https://script.google.com/macros/s/AKfycbwpEjopSrnAQvMbbj5v4hJetcow5bO3QEowNv2oHUqt0gr-iEYmS27G6VnfP2gqZbkq/exec";
     const GS_URL_KEY = "savan_fleet_gs_url_v1";
     const GS_AUTO_KEY = "savan_fleet_gs_auto_v1";
+    const PIN_KEY = "savan_fleet_pin_v1";
 
     let entries = [];
     let fleetChart = null;
@@ -802,6 +838,20 @@
       document.getElementById("mKpiDowntime").textContent = `${downtime.toFixed(1)} hrs`;
       document.getElementById("mKpiAvg").textContent = formatINR(avg);
       document.getElementById("mHistoryTitle").textContent = `${m.id} (${m.name})`;
+
+      const smrVals = list.map(e => Number(e.smr) || 0).filter(v => v > 0);
+      const maxSmr = smrVals.length ? Math.max(...smrVals) : 0;
+      document.getElementById("mLatestSmr").textContent = maxSmr > 0 ? maxSmr.toLocaleString("en-IN") : "—";
+      document.getElementById("mCostPerSmr").textContent = maxSmr > 0 ? `₹${(total / maxSmr).toFixed(2)} / unit` : "—";
+      const lastPm = list.filter(e => e.repairType === "Preventive Maintenance" && (Number(e.smr) || 0) > 0).pop();
+      const pmEl = document.getElementById("mPmStatus");
+      if (lastPm && maxSmr > 0 && (maxSmr - Number(lastPm.smr)) >= 250) {
+        pmEl.textContent = `Service Due (+${maxSmr - Number(lastPm.smr)} since last PM)`;
+        pmEl.className = "font-semibold text-amber-700";
+      } else {
+        pmEl.textContent = list.length ? "Up to Date" : "No Logs Yet";
+        pmEl.className = "font-semibold text-emerald-700";
+      }
 
       const tbody = document.getElementById("machineHistoryBody");
       if (!list.length) {
@@ -1462,6 +1512,52 @@
           renderAll();
           showToast(`Removed ${mId} from fleet.`);
         });
+      });
+
+      // 4-Digit Operator PIN Lock
+      function getSavedPin() {
+        try { return localStorage.getItem(PIN_KEY) || ""; } catch (e) { return ""; }
+      }
+      function checkPinLock() {
+        const pin = getSavedPin();
+        document.getElementById("pinConfigInput").value = pin;
+        if (pin && pin.length === 4) {
+          document.getElementById("pinModal").classList.remove("hidden");
+          document.getElementById("pinUnlockInput").value = "";
+          document.getElementById("pinErrorText").classList.add("hidden");
+        }
+      }
+      checkPinLock();
+
+      document.getElementById("pinUnlockForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const entered = document.getElementById("pinUnlockInput").value.trim();
+        if (entered === getSavedPin()) {
+          document.getElementById("pinModal").classList.add("hidden");
+          document.getElementById("pinErrorText").classList.add("hidden");
+        } else {
+          document.getElementById("pinErrorText").classList.remove("hidden");
+        }
+      });
+
+      document.getElementById("pinConfigForm").addEventListener("submit", ev => {
+        ev.preventDefault();
+        const val = document.getElementById("pinConfigInput").value.trim();
+        if (val && !/^\d{4}$/.test(val)) {
+          showToast("PIN must be exactly 4 digits (or blank to disable).");
+          return;
+        }
+        try { localStorage.setItem(PIN_KEY, val); } catch (e) {}
+        showToast(val ? "4-digit Operator PIN saved." : "Operator PIN disabled.");
+      });
+
+      document.getElementById("lockNowBtn").addEventListener("click", () => {
+        const pin = getSavedPin();
+        if (!pin) {
+          showToast("Set a 4-digit PIN first before locking.");
+          return;
+        }
+        checkPinLock();
       });
 
       // Modal buttons
